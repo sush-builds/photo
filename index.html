@@ -59,6 +59,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* result */
 .paper{display:grid;place-items:center;padding:16px;border-radius:22px}
 #out{max-width:100%;max-height:60vh;width:auto;height:auto;display:block;box-shadow:0 14px 30px -12px rgba(30,40,34,.5)}
+.cap,#caption{width:100%}
+#caption{margin-top:12px;padding:13px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.75);font:400 1.5rem var(--script);text-align:center;color:var(--green)}
+#caption::placeholder{font:400 .9rem var(--sans);color:var(--soft)}
 .frames{display:flex;gap:8px;overflow-x:auto;padding:14px 2px 4px;scrollbar-width:none}
 .frames::-webkit-scrollbar{display:none}
 .frames button{flex:none;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;font-size:.68rem;font-weight:600;color:var(--soft)}
@@ -132,6 +135,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <section id="result" hidden>
     <div class="paper glass"><canvas id="out"></canvas></div>
     <div class="frames" id="frames" role="group" aria-label="Frame"></div>
+    <input id="caption" type="text" maxlength="36" placeholder="Write your caption" aria-label="Caption at the bottom of the strip" autocomplete="off">
     <div class="bar" id="actions">
       <button class="chip" id="bPrint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4v-8h16v8h-2M6 14h12v7H6z"/></svg>Print</button>
       <button class="chip" id="bSave"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Save</button>
@@ -193,7 +197,7 @@ let toastTimer; const toast = t => { const e = $('#toast'); e.textContent = t; e
 const store = {get(k){ try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }};
 
 /* state: mode is solo | host | guest | view */
-const S = {mode:'solo', n:3, bw:false, cues:true, frame:'classic', mine:[], colA:null, colB:null, code:null, stream:null, busy:false, poll:null, shuffle:[]};
+const S = {caption:null, mode:'solo', n:3, bw:false, cues:true, frame:'classic', mine:[], colA:null, colB:null, code:null, stream:null, busy:false, poll:null, shuffle:[]};
 
 /* ---------------- frames (all drawn in code, no images) ---------------- */
 const rng = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -256,7 +260,9 @@ function render(){
   });
   const d = new Date(), date = d.toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
   c.textAlign = 'center'; c.fillStyle = f.textOnMountain ? '#f8f6ee' : f.ink;
-  c.font = '400 64px "Great Vibes", cursive'; c.fillText(S.mode === 'solo' ? 'say cheese' : 'together, far apart', W / 2, H - BOT + 70);
+  const cap = S.caption === null ? (S.mode === 'solo' ? 'say cheese' : 'together, far apart') : S.caption;
+  let fs = 64; c.font = '400 ' + fs + 'px "Great Vibes", cursive'; while (c.measureText(cap).width > W - 100 && fs > 26) { fs -= 2; c.font = '400 ' + fs + 'px "Great Vibes", cursive' }
+  c.fillText(cap, W / 2, H - BOT + 70);
   c.font = '400 26px Anton, Impact, sans-serif'; c.fillText(date.toUpperCase(), W / 2, H - BOT + 112);
 }
 
@@ -264,7 +270,7 @@ function render(){
 function show(id){ ['home','studio','result'].forEach(s => $('#' + s).hidden = s !== id); window.scrollTo(0, 0) }
 function stopCam(){ if (S.stream) { S.stream.getTracks().forEach(t => t.stop()); S.stream = null } }
 function stopPoll(){ clearInterval(S.poll); S.poll = null }
-function goHome(){ stopCam(); stopPoll(); S.busy = false; S.mine = []; S.colA = S.colB = null; S.code = null; S.mode = 'solo'; history.replaceState(null, '', location.pathname + location.search); show('home') }
+function goHome(){ stopCam(); stopPoll(); S.busy = false; S.mine = []; S.colA = S.colB = null; S.code = null; S.mode = 'solo'; S.caption = null; history.replaceState(null, '', location.pathname + location.search); show('home') }
 
 async function openStudio(){
   show('studio'); $('#start').disabled = true; $('#msg').hidden = false; $('#msg').textContent = 'Asking for your camera…';
@@ -320,12 +326,14 @@ function buildFrames(){
   });
 }
 function setButtons(o){
-  $('#frames').hidden = !o.frames; $('#actions').hidden = !o.actions; $('#bJoin').hidden = !o.join;
+  $('#frames').hidden = $('#caption').hidden = !o.frames; $('#actions').hidden = !o.actions; $('#bJoin').hidden = !o.join;
   $('#bPrint').hidden = $('#bSave').hidden = !o.finish; $('#shareLabel').textContent = o.share || 'Share';
   $('#bShare').hidden = !o.share; $('#bRetake').hidden = !o.retake;
 }
 function showResult(){
-  show('result'); buildFrames(); render(); $('#note').textContent = '';
+  show('result'); buildFrames(); $('#note').textContent = '';
+  if (S.mode === 'solo' || (S.mode === 'host' && !S.code)) { if (S.caption === null) S.caption = S.mode === 'solo' ? 'say cheese' : 'together, far apart'; $('#caption').value = S.caption }
+  render();
   if (S.mode === 'solo') setButtons({frames:true, actions:true, finish:true, share:'Share', retake:true});
   else if (S.mode === 'host') setButtons({frames:true, actions:true, finish:false, share:'Invite', retake:true}), $('#note').textContent = 'Pick a frame, then invite your partner to add their half.';
   else if (S.mode === 'guest') { setButtons({frames:false, actions:true, finish:true, share:'Share', retake:false}); finishGuest() }
@@ -336,7 +344,7 @@ function stripBlob(){ const c = document.createElement('canvas'); c.width = CELL
 const urlOf = p => db.storage.from('booth').getPublicUrl(p).data.publicUrl;
 const loadImg = u => new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = rej; i.src = u });
 async function cleanUp(){ try { const r = await db.rpc('expired_booth_paths'); if (!r.error && r.data && r.data.length) await db.storage.from('booth').remove(r.data) } catch (e) {} }
-const link = () => location.href.split('#')[0] + '#/c/' + S.code;
+const link = () => location.href.split('#')[0] + '#/j/' + S.code;   // /j/ always means "join as the partner"
 const hostCodes = () => store.get('booth.host') || [];
 
 async function invite(){
@@ -346,7 +354,7 @@ async function invite(){
   try {
     const path = crypto.randomUUID(), up = await db.storage.from('booth').upload(path, await stripBlob(), {contentType:'image/jpeg'});
     if (up.error) throw up.error;
-    const r = await db.rpc('create_couple', {p_path:path, p_frame:S.frame, p_n:S.n});
+    const r = await db.rpc('create_couple', {p_path:path, p_frame:S.frame, p_n:S.n, p_caption:(S.caption || '').slice(0, 36)});
     if (r.error) throw r.error;
     S.code = r.data; store.set('booth.host', [S.code, ...hostCodes()].slice(0, 20)); history.replaceState(null, '', '#/c/' + S.code);
     cleanUp(); setButtons({frames:false, actions:true, finish:false, share:'Send link', retake:false});
@@ -377,18 +385,18 @@ async function finishGuest(){
     $('#note').textContent = r.data ? 'Done! Your partner will see the full photo from the same link.' : 'This invite was already completed by someone else.';
   } catch (e) { $('#note').textContent = 'Could not save your half: ' + ((e && e.message) || 'check your connection') + '. You can still save this photo.' }
 }
-async function openCouple(code){
+async function openCouple(code, asPartner){
   stopPoll(); stopCam();
   if (!db) return goHome();
   const r = await db.rpc('get_couple', {p_code:code}), row = r.data && r.data[0];
   if (r.error || !row) { goHome(); return toast('This invite has expired or does not exist.') }
-  S.code = code.toUpperCase(); S.n = row.n; S.frame = FRAMES[row.frame] ? row.frame : 'classic'; S.mine = [];
+  S.code = code.toUpperCase(); S.n = row.n; S.frame = FRAMES[row.frame] ? row.frame : 'classic'; S.caption = row.caption ?? null; S.mine = [];
   try {
     S.colA = sliceStrip(await loadImg(urlOf(row.a_path)), S.n);
     S.colB = row.b_path ? sliceStrip(await loadImg(urlOf(row.b_path)), S.n) : null;
   } catch (e) { goHome(); return toast('Could not load the photos. Try again.') }
   if (row.b_path) { S.mode = 'view'; return showResult() }
-  if (hostCodes().includes(S.code)) { S.mode = 'host'; showResult(); setButtons({frames:false, actions:true, finish:false, share:'Send link', retake:false}); $('#note').textContent = 'Waiting for your partner. Keep this page open, or come back to your link later.'; return startPoll() }
+  if (!asPartner && hostCodes().includes(S.code)) { S.mode = 'host'; showResult(); setButtons({frames:false, actions:true, finish:false, share:'Send link', retake:false}); $('#note').textContent = 'Waiting for your partner. Keep this page open, or come back to your link later.'; return startPoll() }
   S.mode = 'invite'; show('result'); render(); setButtons({frames:false, actions:false, finish:false, join:true});
   $('#note').textContent = 'Your friend took their half. Now take yours and the photo joins together.';
 }
@@ -423,8 +431,8 @@ function fillIdeas(){ const list = S.mode === 'solo' ? SOLO_POSES : COUPLE_POSES
 
 /* ---------------- wiring ---------------- */
 $('#logo').onclick = goHome;
-$('#goSolo').onclick = () => { S.mode = 'solo'; S.mine = []; openStudio() };
-$('#goCouple').onclick = () => { S.mode = 'host'; S.mine = []; S.colA = null; S.colB = null; S.code = null; openStudio() };
+$('#goSolo').onclick = () => { S.caption = null; S.mode = 'solo'; S.mine = []; openStudio() };
+$('#goCouple').onclick = () => { S.caption = null; S.mode = 'host'; S.mine = []; S.colA = null; S.colB = null; S.code = null; openStudio() };
 $('#bJoin').onclick = () => { S.mode = 'guest'; S.mine = []; openStudio() };
 $('#studioBack').onclick = goHome;
 $('#start').onclick = run;
@@ -435,11 +443,12 @@ $('#bPose').onclick = () => { fillIdeas(); open('#poses') };
 $('#cueSwitch').onclick = e => { S.cues = !S.cues; e.currentTarget.setAttribute('aria-pressed', S.cues) };
 $('#bPrint').onclick = print; $('#bSave').onclick = () => save();
 $('#bShare').onclick = () => S.mode === 'host' ? invite() : shareImage();
+$('#caption').oninput = e => { S.caption = e.target.value; render() };
 $('#bRetake').onclick = () => { stopPoll(); S.mine = []; S.colB = null; S.code = null; openStudio() };
 
 function route(){
-  const m = location.hash.match(/^#\/c\/([A-Za-z0-9]{8})$/);
-  if (m) openCouple(m[1]);
+  const m = location.hash.match(/^#\/([cj])\/([A-Za-z0-9]{8})$/);
+  if (m) openCouple(m[2], m[1] === 'j');
 }
 addEventListener('hashchange', route);
 if (document.fonts) Promise.all([document.fonts.load('48px Anton'), document.fonts.load('48px "Great Vibes"')]).then(() => { if (!$('#result').hidden) render() }).catch(() => {});
